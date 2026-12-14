@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090909"><link rel="manifest" href="/manifest.webmanifest">
+<title>ARJUN CAFE PARTNER</title>
+<style>
+:root{--gold:#d6ad55;--bg:#090909;--panel:#171717;--muted:#aaa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f7f2e8;font:15px system-ui,Arial}
+header{padding:22px 16px;background:linear-gradient(135deg,#17130a,#050505);border-bottom:1px solid #58451d}
+h1{font-size:22px;margin:0;color:var(--gold);letter-spacing:1px}header p{margin:5px 0 0;color:#c8b98e}
+main{max-width:900px;margin:auto;padding:16px}.card{background:var(--panel);border:1px solid #3c321e;border-radius:14px;padding:16px;margin:12px 0}
+input,button,textarea,select{font:inherit;border-radius:9px;padding:12px;border:1px solid #514326;background:#0e0e0e;color:#fff;width:100%;margin:5px 0}
+button{background:var(--gold);color:#17120a;font-weight:700;border:0;cursor:pointer}button.secondary{background:#29251b;color:#f2d995;border:1px solid #6b5526}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.hidden{display:none}.muted{color:var(--muted)}.pill{display:inline-block;padding:4px 9px;border:1px solid #665225;border-radius:99px;color:#e6c875;font-size:12px}
+.item{padding:12px 0;border-bottom:1px solid #393226}.item:last-child{border:0}.item strong{color:#f2d995}.topline{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header><h1>ARJUN CAFE PARTNER</h1><p>Black & Gold • Restaurant Management</p></header>
+<main>
+<section id="login" class="card">
+<h2>Partner Login</h2><p class="muted">अपने सर्वर का Admin PIN डालें। PIN ग्राहक ऐप में सेव नहीं होता।</p>
+<input id="pin" type="password" inputmode="numeric" placeholder="Server Admin PIN">
+<button id="loginBtn">Login</button><p id="loginMsg" class="muted"></p>
+</section>
+<section id="app" class="hidden">
+<div class="topline"><h2 id="cafeTitle">ARJUN CAFE</h2><button class="secondary" id="logout" style="width:auto">Logout</button></div>
+<div class="row">
+<div class="card"><span class="muted">ऑर्डर स्थिति</span><h3 id="onlineState">लोड हो रहा है</h3><button id="toggleOnline">स्थिति बदलें</button></div>
+<div class="card"><span class="muted">आज के ऑर्डर</span><h2 id="todayCount">0</h2><button class="secondary" id="refresh">Refresh</button></div>
+</div>
+<div class="card"><h3>नए / सभी ऑर्डर</h3><div id="orders">ऑर्डर लोड हो रहे हैं…</div></div>
+<div class="card"><h3>Menu Management</h3>
+<div class="row"><input id="menuName" placeholder="Item name"><input id="menuPrice" type="number" min="0" placeholder="Price ₹"><input id="menuCategory" placeholder="Category"></div>
+<button id="addMenu">Add menu item</button><div id="menuList"></div></div>
+<div class="card"><h3>Settings</h3>
+<input id="settingCafe" placeholder="Cafe name"><input id="settingPhone" placeholder="Business phone"><input id="settingWhatsapp" placeholder="Order WhatsApp"><input id="settingAddress" placeholder="Address">
+<div class="row"><input id="settingRadius" type="number" placeholder="Delivery radius km"><input id="settingFee" type="number" placeholder="Delivery fee ₹"><input id="settingFree" type="number" placeholder="Free delivery above ₹"></div>
+<button id="saveSettings">Save settings</button></div>
+<div class="card"><h3>Customer App Connection</h3><p class="muted">Public App ID: <b>ARJUN-CAFE-PARTNER</b></p><input id="customerUrl" placeholder="Customer App URL (optional)">
+<button class="secondary" id="copySnippet">Copy integration example</button><button class="secondary" id="testServer">Test server connection</button><p id="connectionMsg" class="muted"></p>
+</div>
+<div class="card"><h3>Reports & Backup</h3><button class="secondary" id="exportCsv">Export orders CSV</button><button class="secondary" id="backup">Download settings/menu backup</button><input id="restoreFile" type="file" accept="application/json"><button class="secondary" id="restore">Restore backup</button></div>
+</section>
+</main>
+<script src="/app.js"></script>
+</body></html>
