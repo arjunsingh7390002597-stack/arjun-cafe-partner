@@ -1,0 +1,111 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111111">
+<title>ARJUN CAFE PARTNER</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101010;color:#fff;font-family:Arial,sans-serif}
+header{background:#191919;padding:18px;border-bottom:1px solid #bd963c}
+h1,h2{color:#e5bd58}
+main{max-width:750px;margin:auto;padding:15px}
+.card{background:#1d1d1d;border:1px solid #393126;border-radius:12px;padding:16px;margin:14px 0}
+input,button{padding:12px;border-radius:7px;border:1px solid #777;margin:5px 0;width:100%;font-size:15px}
+input{background:#111;color:white}
+button{background:#d5ad4b;color:#111;font-weight:bold;border:0}
+button.secondary{background:#393939;color:white}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.row button{flex:1;min-width:90px}
+.item{background:#292929;padding:12px;border-radius:9px;margin:10px 0}
+.topline{display:flex;justify-content:space-between;gap:10px}
+.muted{color:#aaa;margin:7px 0}
+.hidden{display:none}
+label{display:block;margin-top:10px;color:#e5bd58}
+.pill{color:#e5bd58}
+</style>
+</head>
+<body>
+<header>
+<h1>ARJUN CAFE PARTNER</h1>
+<div>Black & Gold • Restaurant Management</div>
+</header>
+<main>
+<section id="login" class="card">
+<h2>Partner Login</h2>
+<p>Server Admin PIN</p>
+<input id="pin" type="password" placeholder="अपना Admin PIN डालें">
+<button id="loginBtn">Login</button>
+<p id="loginMsg" class="muted"></p>
+</section>
+
+<section id="app" class="hidden">
+<div class="card">
+<div class="topline">
+<h2 id="cafeTitle">ARJUN CAFE</h2>
+<button id="logout">Logout</button>
+</div>
+<p id="onlineState">Connecting...</p>
+<div class="row">
+<button id="toggleOnline">ऑर्डर चालू / बंद</button>
+<button id="refresh" class="secondary">Refresh</button>
+</div>
+<h2>आज के ऑर्डर: <span id="todayCount">0</span></h2>
+</div>
+
+<div class="card">
+<h2>नए ऑर्डर</h2>
+<div id="orders">ऑर्डर लोड हो रहे हैं...</div>
+</div>
+
+<div class="card">
+<h2>मेन्यू प्रबंधन</h2>
+<input id="menuName" placeholder="आइटम का नाम">
+<input id="menuPrice" type="number" placeholder="कीमत ₹">
+<input id="menuCategory" placeholder="कैटेगरी">
+<button id="addMenu">मेन्यू में जोड़ें</button>
+<div id="menuList"></div>
+</div>
+
+<div class="card">
+<h2>कैफे सेटिंग</h2>
+<label>कैफे का नाम</label>
+<input id="settingCafe">
+<label>फोन नंबर</label>
+<input id="settingPhone">
+<label>WhatsApp नंबर</label>
+<input id="settingWhatsapp">
+<label>पता</label>
+<input id="settingAddress">
+<label>डिलीवरी दूरी (KM)</label>
+<input id="settingRadius" type="number">
+<label>डिलीवरी चार्ज ₹</label>
+<input id="settingFee" type="number">
+<label>फ्री डिलीवरी सीमा ₹</label>
+<input id="settingFree" type="number">
+<button id="saveSettings">सेटिंग सेव करें</button>
+</div>
+
+<div class="card">
+<h2>Customer App कनेक्शन</h2>
+<button id="testServer">Server Connection Test</button>
+<button id="copySnippet" class="secondary">Integration Code Copy करें</button>
+<p id="connectionMsg" class="muted"></p>
+</div>
+
+<div class="card">
+<h2>रिपोर्ट और बैकअप</h2>
+<button id="exportCsv">ऑर्डर CSV डाउनलोड</button>
+<button id="backup" class="secondary">Backup डाउनलोड</button>
+<label>Backup Restore</label>
+<input id="restoreFile" type="file" accept=".json">
+<button id="restore">Restore Backup</button>
+</div>
+</section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
