@@ -126,10 +126,22 @@ app.post("/api/orders", async (req, res) => {
   if (!phone || !items) {
     return res.status(400).json({ error: "Phone and items required" });
   }
+  const settingsResult = await pool.query("SELECT data FROM settings WHERE id=1");
+  if (settingsResult.rows[0]?.data?.acceptingOrders === false) {
+    return res.status(409).json({ error: "अभी कैफे में ऑनलाइन ऑर्डर बंद हैं।" });
+  }
+  const itemsText = Array.isArray(items)
+    ? items.map(item => {
+        const name = item.name || "Item";
+        const qty = Number(item.qty) || 1;
+        const lineTotal = Number(item.line_total) || (Number(item.price) || 0) * qty;
+        return `${name} x${qty} = ₹${lineTotal}`;
+      }).join(", ")
+    : (typeof items === "string" ? items : JSON.stringify(items));
   const r = await pool.query(
     `INSERT INTO orders(customer_name,phone,address,items,total)
      VALUES($1,$2,$3,$4,$5) RETURNING *`,
-    [customer_name || "Customer", phone, address || "", items, Number(total) || 0]
+    [customer_name || "Customer", phone, address || "", itemsText, Number(total) || 0]
   );
   res.status(201).json({ success: true, order: r.rows[0] });
 });
