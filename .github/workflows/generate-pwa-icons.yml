@@ -49,7 +49,7 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android
           cat > capacitor.config.json <<'EOF'
           {
-            "appId": "com.arjuncafe.partner",
+            "appId": "com.arjuncafe.partner.install2",
             "appName": "ARJUN CAFE PARTNER",
             "webDir": "www",
             "server": {
