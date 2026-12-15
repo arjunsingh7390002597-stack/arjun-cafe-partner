@@ -9,6 +9,7 @@ const app = express();
 // Browsers send an OPTIONS preflight because the order request uses JSON and X-Public-App-ID.
 const allowedOrigins = new Set([
   "https://aged-meadow-33af.arjunsingh7390002597.workers.dev",
+  "https://still-brook-6abc.arjunsingh7390002597.workers.dev",
   "https://shiny-credit-c250.arjunsingh7390002597.workers.dev",
   "https://arjun-cafe-production.up.railway.app"
 ]);
