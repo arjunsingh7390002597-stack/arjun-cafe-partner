@@ -1,0 +1,28 @@
+name: Generate PWA icons
+on:
+  push:
+    paths:
+      - "public/icons/arjun-cafe-icon.svg"
+      - ".github/workflows/generate-pwa-icons.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  icons:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install sharp
+      - name: Create 192 and 512 PNG icons
+        run: |
+          node -e "const sharp=require('sharp'); const fs=require('fs'); const s=fs.readFileSync('public/icons/arjun-cafe-icon.svg'); Promise.all([192,512].map(n=>sharp(s).resize(n,n).png().toFile('public/icons/icon-'+n+'.png'))).then(()=>console.log('Icons generated'))"
+      - name: Commit icons
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add public/icons/icon-192.png public/icons/icon-512.png
+          git commit -m "Add generated PWA PNG icons" || exit 0
+          git push
