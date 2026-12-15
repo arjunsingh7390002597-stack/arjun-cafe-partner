@@ -61,6 +61,11 @@ jobs:
           mkdir -p www
           printf '<!doctype html><html><head><meta charset="utf-8"></head><body>Loading ARJUN CAFE PARTNER...</body></html>' > www/index.html
           npx cap add android
+          mkdir -p assets
+          cp ../public/icons/arjun-cafe-icon.svg assets/icon-only.svg
+          cp ../public/icons/arjun-cafe-icon.svg assets/splash.svg
+          npm install --no-save @capacitor/assets
+          npx capacitor-assets generate --android --assetPath assets
           npx cap sync android
       - name: Build APK
         run: |
