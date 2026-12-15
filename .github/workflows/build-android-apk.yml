@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - ".github/workflows/build-android-apk.yml"
+      - "public/icons/icon-192.png"
 permissions:
   contents: read
 jobs:
