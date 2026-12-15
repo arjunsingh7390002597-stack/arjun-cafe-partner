@@ -4,6 +4,27 @@ const jwt = require("jsonwebtoken");
 const path = require("path");
 
 const app = express();
+
+// Allow the Arjun Cafe customer apps to call this API from their own domains.
+// Browsers send an OPTIONS preflight because the order request uses JSON and X-Public-App-ID.
+const allowedOrigins = new Set([
+  "https://aged-meadow-33af.arjunsingh7390002597.workers.dev",
+  "https://shiny-credit-c250.arjunsingh7390002597.workers.dev",
+  "https://arjun-cafe-production.up.railway.app"
+]);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Public-App-ID");
+    res.setHeader("Access-Control-Max-Age", "86400");
+  }
+  if (req.method === "OPTIONS") return res.sendStatus(origin && allowedOrigins.has(origin) ? 204 : 403);
+  next();
+});
+
 app.use(express.json({ limit: "5mb" }));
 
 const PORT = process.env.PORT || 3000;
