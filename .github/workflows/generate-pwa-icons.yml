@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: generate-pwa-icons-main
+  cancel-in-progress: true
 jobs:
   icons:
     runs-on: ubuntu-latest
@@ -15,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install sharp
+      - run: npm install --no-save --package-lock=false sharp
       - name: Create 192 and 512 PNG icons
         run: |
           node -e "const sharp=require('sharp'); const fs=require('fs'); const s=fs.readFileSync('public/icons/arjun-cafe-icon.svg'); Promise.all([192,512].map(n=>sharp(s).resize(n,n).png().toFile('public/icons/icon-'+n+'.png'))).then(()=>console.log('Icons generated'))"
@@ -23,7 +26,6 @@ jobs:
         run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git pull --rebase origin main
           git add public/icons/icon-192.png public/icons/icon-512.png
           git commit -m "Add generated PWA PNG icons" || exit 0
           git push
