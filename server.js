@@ -1,18 +1,57 @@
-const express=require("express"),pg=require("pg"),bcrypt=require("bcryptjs"),jwt=require("jsonwebtoken"),path=require("path");
-const app=express();app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","GET,POST,PATCH,PUT,DELETE,OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type,Authorization,X-Public-App-ID");if(req.method==="OPTIONS")return res.sendStatus(204);next()});app.use(express.json({limit:"2mb"}));app.use(express.static(path.join(__dirname,"../public")));
-const {Pool}=pg;const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL?.includes("localhost")?false:{rejectUnauthorized:false}});
-const PIN=process.env.SERVER_ADMIN_PIN,JWT=process.env.JWT_SECRET,PUBLIC_ID="ARJUN-CAFE-PARTNER";
-async function init(){await pool.query(`CREATE TABLE IF NOT EXISTS orders(id BIGSERIAL PRIMARY KEY,customer_name TEXT,phone TEXT,address TEXT,items TEXT,total NUMERIC DEFAULT 0,status TEXT DEFAULT 'new',created_at TIMESTAMPTZ DEFAULT NOW());CREATE TABLE IF NOT EXISTS menu(id BIGSERIAL PRIMARY KEY,name TEXT NOT NULL,price NUMERIC NOT NULL,category TEXT,available BOOLEAN DEFAULT TRUE);CREATE TABLE IF NOT EXISTS settings(id INT PRIMARY KEY DEFAULT 1,data JSONB NOT NULL DEFAULT '{}'::jsonb);INSERT INTO settings(id,data) VALUES(1,'{"cafeName":"ARJUN CAFE","acceptingOrders":true,"deliveryRadius":3,"deliveryFee":50,"freeDeliveryAbove":250}'::jsonb) ON CONFLICT(id) DO NOTHING;`)}
-const auth=(req,res,next)=>{try{const h=req.headers.authorization||"";req.user=jwt.verify(h.replace(/^Bearer /,""),JWT);next()}catch{return res.status(401).json({error:"Login required"})}};
-app.get("/health",(q,s)=>s.json({status:"ok"}));
-app.post("/api/login",(q,s)=>{if(!PIN||!JWT)return s.status(503).json({error:"Server setup incomplete: set SERVER_ADMIN_PIN and JWT_SECRET"});if(String(q.body.pin||"")!==PIN)return s.status(401).json({error:"Wrong PIN"});s.json({token:jwt.sign({role:"admin"},JWT,{expiresIn:"12h"})})});
-app.post("/api/orders",async(q,s)=>{try{if(q.get("X-Public-App-ID")!==PUBLIC_ID)return s.status(403).json({error:"Invalid public app ID"});const d=q.body||{};const st=await pool.query("SELECT data FROM settings WHERE id=1");if(!st.rows[0].data.acceptingOrders)return s.status(409).json({error:"Orders are currently offline"});const r=await pool.query("INSERT INTO orders(customer_name,phone,address,items,total) VALUES($1,$2,$3,$4,$5) RETURNING id",[d.customer_name||"",d.phone||"",d.address||"",typeof d.items==="string"?d.items:JSON.stringify(d.items||[]),Number(d.total||0)]);s.status(201).json({ok:true,order_id:r.rows[0].id})}catch(e){s.status(500).json({error:"Could not create order"})}});
-app.get("/api/orders",auth,async(q,s)=>{const r=await pool.query("SELECT * FROM orders ORDER BY created_at DESC LIMIT 500");s.json({orders:r.rows})});
-app.patch("/api/orders/:id",auth,async(q,s)=>{const allowed=["accepted","preparing","ready","delivered","cancelled"];if(!allowed.includes(q.body.status))return s.status(400).json({error:"Invalid status"});const r=await pool.query("UPDATE orders SET status=$1 WHERE id=$2 RETURNING *",[q.body.status,q.params.id]);if(!r.rowCount)return s.status(404).json({error:"Order not found"});s.json(r.rows[0])});
-app.get("/api/menu",auth,async(q,s)=>{const r=await pool.query("SELECT * FROM menu ORDER BY id DESC");s.json({items:r.rows})});
-app.post("/api/menu",auth,async(q,s)=>{const d=q.body;if(!d.name||!Number.isFinite(Number(d.price)))return s.status(400).json({error:"Name and price required"});const r=await pool.query("INSERT INTO menu(name,price,category) VALUES($1,$2,$3) RETURNING *",[d.name,Number(d.price),d.category||""]);s.status(201).json(r.rows[0])});
-app.delete("/api/menu/:id",auth,async(q,s)=>{await pool.query("DELETE FROM menu WHERE id=$1",[q.params.id]);s.json({ok:true})});
-app.get("/api/settings",auth,async(q,s)=>{const r=await pool.query("SELECT data FROM settings WHERE id=1");s.json(r.rows[0].data)});
-app.put("/api/settings",auth,async(q,s)=>{const r=await pool.query("UPDATE settings SET data=data || $1::jsonb WHERE id=1 RETURNING data",[JSON.stringify(q.body||{})]);s.json(r.rows[0].data)});
-app.post("/api/backup/restore",auth,async(q,s)=>{const d=q.body||{};if(d.settings)await pool.query("UPDATE settings SET data=$1::jsonb WHERE id=1",[JSON.stringify(d.settings)]);if(Array.isArray(d.menu)){await pool.query("DELETE FROM menu");for(const m of d.menu)await pool.query("INSERT INTO menu(name,price,category,available) VALUES($1,$2,$3,$4)",[m.name,Number(m.price||0),m.category||"",m.available!==false])}s.json({ok:true})});
-const port=process.env.PORT||3000;init().then(()=>app.listen(port,"0.0.0.0",()=>console.log("Partner app listening on "+port))).catch(e=>{console.error("Database init failed",e);process.exit(1)});
+
+const express = require("express");
+const { Pool } = require("pg");
+const path = require("path");
+const app = express();
+app.use(express.json({limit:"2mb"}));
+app.use(express.static(path.join(__dirname,"public")));
+const pool = process.env.DATABASE_URL ? new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL.includes("railway") ? { rejectUnauthorized:false } : undefined
+}) : null;
+let mem = {
+  settings:{appName:"ARJUN CAFE PARTNER",logo:"",online:false},
+  menu:[
+    {id:"m1",name:"Chai",price:7,available:true},
+    {id:"m2",name:"Special Chai",price:10,available:true},
+    {id:"m3",name:"Tandoori Chai",price:15,available:true},
+    {id:"m4",name:"Veg Momos (6 pcs)",price:20,available:true},
+    {id:"m5",name:"Kurkure Momos (6 pcs)",price:30,available:true},
+    {id:"m6",name:"Chowmein Half",price:30,available:true},
+    {id:"m7",name:"Chowmein Full",price:50,available:true},
+    {id:"m8",name:"Maggi Half",price:30,available:true},
+    {id:"m9",name:"Pasta Half",price:30,available:true},
+    {id:"m10",name:"Fried Rice Half",price:30,available:true}
+  ],orders:[]
+};
+async function init(){
+ if(!pool) return;
+ await pool.query(`CREATE TABLE IF NOT EXISTS cafe_settings (id INT PRIMARY KEY DEFAULT 1, data JSONB NOT NULL)`);
+ await pool.query(`CREATE TABLE IF NOT EXISTS cafe_menu (id TEXT PRIMARY KEY, data JSONB NOT NULL)`);
+ await pool.query(`CREATE TABLE IF NOT EXISTS cafe_orders (id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW())`);
+ const s=await pool.query("SELECT data FROM cafe_settings WHERE id=1");
+ if(!s.rowCount) await pool.query("INSERT INTO cafe_settings(id,data) VALUES(1,$1)",[mem.settings]);
+ const m=await pool.query("SELECT count(*)::int n FROM cafe_menu");
+ if(!m.rows[0].n) for(const x of mem.menu) await pool.query("INSERT INTO cafe_menu(id,data) VALUES($1,$2)",[x.id,x]);
+}
+async function settings(){if(!pool)return mem.settings;const r=await pool.query("SELECT data FROM cafe_settings WHERE id=1");return r.rows[0]?.data||mem.settings}
+async function saveSettings(v){mem.settings=v;if(pool)await pool.query("INSERT INTO cafe_settings(id,data) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET data=$1",[v]);return v}
+async function menu(){if(!pool)return mem.menu;const r=await pool.query("SELECT data FROM cafe_menu ORDER BY id");return r.rows.map(x=>x.data)}
+async function orders(){if(!pool)return mem.orders;const r=await pool.query("SELECT data FROM cafe_orders ORDER BY created_at DESC LIMIT 500");return r.rows.map(x=>x.data)}
+async function saveMenuItem(x){if(!pool){const i=mem.menu.findIndex(y=>y.id===x.id);if(i<0)mem.menu.push(x);else mem.menu[i]=x;return x;}await pool.query("INSERT INTO cafe_menu(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=$2",[x.id,x]);return x}
+async function deleteMenuItem(id){if(!pool)mem.menu=mem.menu.filter(x=>x.id!==id);else await pool.query("DELETE FROM cafe_menu WHERE id=$1",[id])}
+async function saveOrder(x){if(!pool)mem.orders.unshift(x);else await pool.query("INSERT INTO cafe_orders(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=$2",[x.id,x]);return x}
+app.get("/api/health",(q,s)=>s.json({ok:true,storage:pool?"postgres":"temporary-memory"}));
+app.get("/api/settings",async(q,s)=>s.json(await settings()));
+app.put("/api/settings",async(q,s)=>s.json(await saveSettings({...await settings(),...q.body})));
+app.get("/api/menu",async(q,s)=>s.json(await menu()));
+app.post("/api/menu",async(q,s)=>{const x={id:q.body.id||("m"+Date.now()),name:String(q.body.name||"").trim(),price:Number(q.body.price),available:q.body.available!==false};if(!x.name||!Number.isFinite(x.price)||x.price<0)return s.status(400).json({error:"नाम और सही रेट लिखें"});await saveMenuItem(x);s.json(x)});
+app.delete("/api/menu/:id",async(q,s)=>{await deleteMenuItem(q.params.id);s.json({ok:true})});
+app.get("/api/orders",async(q,s)=>s.json(await orders()));
+app.post("/api/orders/:id/status",async(q,s)=>{const all=await orders();const o=all.find(x=>x.id===q.params.id);if(!o)return s.status(404).json({error:"Order not found"});o.status=q.body.status;await saveOrder(o);s.json(o)});
+app.get("/api/report",async(q,s)=>{const all=await orders();const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});const todays=all.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"})===today);s.json({count:todays.length,sales:todays.filter(o=>o.status!=="Rejected").reduce((a,o)=>a+Number(o.total||0),0)})});
+// Future customer-app integration endpoint. Keep private server-side configuration; do not expose secret keys in the customer app.
+app.post("/api/incoming-order",async(q,s)=>{const key=process.env.ORDER_INTAKE_KEY;if(!key)return s.status(503).json({error:"Order intake is not configured"});if(q.get("x-order-key")!==key)return s.status(401).json({error:"Unauthorized"});const cafe=await settings();if(!cafe.online)return s.status(409).json({error:"Cafe is offline"});const b=q.body||{};const total=Number(b.total);if(!b.customerName||!Array.isArray(b.items)||!b.items.length||!Number.isFinite(total)||total<0)return s.status(400).json({error:"Customer, items and valid total required"});const o={id:"AC"+Date.now(),customerName:b.customerName,phone:b.phone||"",address:b.address||"",items:b.items,total,paymentMethod:b.paymentMethod||"Not specified",status:"New",createdAt:new Date().toISOString()};await saveOrder(o);s.status(201).json({ok:true,orderId:o.id})});
+app.get("*",(q,s)=>s.sendFile(path.join(__dirname,"public","index.html")));
+const port=process.env.PORT||3000;
+init().then(()=>app.listen(port,"0.0.0.0",()=>console.log("Arjun Cafe Partner running on "+port))).catch(e=>{console.error(e);process.exit(1)});

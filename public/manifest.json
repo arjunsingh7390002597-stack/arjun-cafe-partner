@@ -1,9 +1,9 @@
 {
   "name": "ARJUN CAFE PARTNER",
-  "short_name": "Cafe Partner",
+  "short_name": "Arjun Partner",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090909",
-  "theme_color": "#090909",
+  "background_color": "#101010",
+  "theme_color": "#111111",
   "icons": []
 }
