@@ -87,7 +87,7 @@ app.post("/api/orders",async(q,s)=>{
 });
 app.post("/api/orders/:id/status",updateOrderStatus);
 // Legacy Partner App uses PATCH /api/orders/:id for Accept/Reject/Preparing/Ready/Completed.
-async function updateOrderStatus(req,res){const all=await orders();const o=all.find(x=>String(x.id)===String(req.params.id));if(!o)return res.status(404).json({error:"Order not found"});const body=req.body||{};let next=body.status||body.order_status;if(!next)return res.status(400).json({error:"Order status required"});next=String(next);if(next==="Complete")next="Completed";if(!["New","Accepted","Rejected","Preparing","Ready","Completed"].includes(next))return res.status(400).json({error:"Invalid order status"});o.status=next;await saveOrder(o);res.json({ok:true,order:o})}
+async function updateOrderStatus(req,res){const all=await orders();const o=all.find(x=>String(x.id)===String(req.params.id));if(!o)return res.status(404).json({error:"Order not found"});const body=req.body||{};let next=body.status||body.order_status;if(!next)return res.status(400).json({error:"Order status required"});next=String(next).trim();const aliases={accept:"Accepted",accepted:"Accepted",reject:"Rejected",rejected:"Rejected",preparing:"Preparing",prepare:"Preparing",ready:"Ready",complete:"Completed",completed:"Completed",new:"New"};next=aliases[next.toLowerCase()]||next;if(!["New","Accepted","Rejected","Preparing","Ready","Completed"].includes(next))return res.status(400).json({error:"Invalid order status: "+next});o.status=next;await saveOrder(o);res.json({ok:true,order:o})}
 app.patch("/api/orders/:id",updateOrderStatus);
 app.patch("/api/orders/:id/status",updateOrderStatus);
 app.put("/api/orders/:id",updateOrderStatus);
