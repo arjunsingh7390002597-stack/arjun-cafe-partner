@@ -48,6 +48,24 @@ app.get("/api/menu",async(q,s)=>s.json(await menu()));
 app.post("/api/menu",async(q,s)=>{const x={id:q.body.id||("m"+Date.now()),name:String(q.body.name||"").trim(),price:Number(q.body.price),available:q.body.available!==false};if(!x.name||!Number.isFinite(x.price)||x.price<0)return s.status(400).json({error:"नाम और सही रेट लिखें"});await saveMenuItem(x);s.json(x)});
 app.delete("/api/menu/:id",async(q,s)=>{await deleteMenuItem(q.params.id);s.json({ok:true})});
 app.get("/api/orders",async(q,s)=>s.json(await orders()));
+// Customer App public order intake. The app ID identifies the sender; no private key is exposed in the browser.
+const publicOrderHits = new Map();
+app.options("/api/orders",(q,s)=>s.set({"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type, X-Public-App-ID"}).sendStatus(204));
+app.post("/api/orders",async(q,s)=>{
+ s.set("Access-Control-Allow-Origin","*");
+ if(q.get("X-Public-App-ID")!=="ARJUN-CAFE-PARTNER")return s.status(401).json({error:"Invalid customer app ID"});
+ const now=Date.now(), ip=q.ip||q.socket.remoteAddress||"unknown", recent=(publicOrderHits.get(ip)||[]).filter(t=>now-t<60000);
+ if(recent.length>=10)return s.status(429).json({error:"कृपया थोड़ी देर बाद दोबारा कोशिश करें"});
+ recent.push(now);publicOrderHits.set(ip,recent);
+ const cafe=await settings();if(!cafe.online)return s.status(409).json({error:"Cafe is offline"});
+ const b=q.body||{}, customerName=String(b.customerName||b.customer_name||b.name||"").trim();
+ const items=Array.isArray(b.items)?b.items:[];
+ const total=Number(b.total);
+ if(!customerName||!items.length||!Number.isFinite(total)||total<0)return s.status(400).json({error:"Customer name, items and valid total required"});
+ const id=String(b.orderId||b.order_id||("AC"+Date.now()));
+ const o={id,customerName,phone:String(b.phone||b.mobile||""),address:String(b.address||""),items:items.map(i=>({name:String(i.name||i.item||i.title||"Item"),qty:Number(i.qty||i.quantity||1),price:Number(i.price||0)})),total,paymentMethod:String(b.paymentMethod||b.payment_method||"Not specified"),status:"New",createdAt:b.createdAt||new Date().toISOString()};
+ await saveOrder(o);return s.status(201).json({ok:true,orderId:o.id});
+});
 app.post("/api/orders/:id/status",async(q,s)=>{const all=await orders();const o=all.find(x=>x.id===q.params.id);if(!o)return s.status(404).json({error:"Order not found"});o.status=q.body.status;await saveOrder(o);s.json(o)});
 app.get("/api/report",async(q,s)=>{const all=await orders();const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});const todays=all.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"})===today);s.json({count:todays.length,sales:todays.filter(o=>o.status!=="Rejected").reduce((a,o)=>a+Number(o.total||0),0)})});
 // Future customer-app integration endpoint. Keep private server-side configuration; do not expose secret keys in the customer app.
