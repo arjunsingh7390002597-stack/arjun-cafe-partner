@@ -52,6 +52,14 @@ async function saveOrder(x){if(!pool)mem.orders.unshift(x);else await pool.query
 app.get("/api/health",(q,s)=>s.json({ok:true,storage:pool?"postgres":"temporary-memory"}));
 app.get("/api/settings",async(q,s)=>s.json(await settings()));
 app.put("/api/settings",async(q,s)=>s.json(await saveSettings({...await settings(),...q.body})));
+// Compatibility endpoint used by the already-installed Cloudflare Partner App ON/OFF button.
+app.post("/api/store/status",async(q,s)=>{
+ const body=q.body||{};
+ const online=body.online===true||body.is_open===true;
+ const current=await settings();
+ const updated=await saveSettings({...current,online});
+ s.json({ok:true,online:updated.online});
+});
 app.get("/api/menu",async(q,s)=>s.json(await menu()));
 app.post("/api/menu",async(q,s)=>{const x={id:q.body.id||("m"+Date.now()),name:String(q.body.name||"").trim(),price:Number(q.body.price),available:q.body.available!==false};if(!x.name||!Number.isFinite(x.price)||x.price<0)return s.status(400).json({error:"नाम और सही रेट लिखें"});await saveMenuItem(x);s.json(x)});
 app.delete("/api/menu/:id",async(q,s)=>{await deleteMenuItem(q.params.id);s.json({ok:true})});
