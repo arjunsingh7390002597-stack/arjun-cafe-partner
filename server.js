@@ -7,7 +7,7 @@ app.use(express.json({limit:"2mb"}));
 // Allow the installed HTML-to-App build (and the Cloudflare-hosted dashboard) to use this Railway API.
 app.use((req,res,next)=>{
  res.setHeader("Access-Control-Allow-Origin","*");
- res.setHeader("Access-Control-Allow-Methods","GET,POST,PUT,DELETE,OPTIONS");
+ res.setHeader("Access-Control-Allow-Methods","GET,POST,PUT,PATCH,DELETE,OPTIONS");
  res.setHeader("Access-Control-Allow-Headers","Content-Type,X-Public-App-ID");
  if(req.method==="OPTIONS") return res.sendStatus(204);
  next();
@@ -63,6 +63,9 @@ app.post("/api/store/status",async(q,s)=>{
 app.get("/api/menu",async(q,s)=>s.json(await menu()));
 app.post("/api/menu",async(q,s)=>{const x={id:q.body.id||("m"+Date.now()),name:String(q.body.name||"").trim(),price:Number(q.body.price),available:q.body.available!==false};if(!x.name||!Number.isFinite(x.price)||x.price<0)return s.status(400).json({error:"नाम और सही रेट लिखें"});await saveMenuItem(x);s.json(x)});
 app.delete("/api/menu/:id",async(q,s)=>{await deleteMenuItem(q.params.id);s.json({ok:true})});
+// Compatibility routes for the already-installed legacy Partner App menu editor.
+app.put("/api/menu/:id",async(q,s)=>{const x={...q.body,id:q.params.id,name:String(q.body.name||"").trim(),price:Number(q.body.price),available:q.body.available!==false};if(!x.name||!Number.isFinite(x.price)||x.price<0)return s.status(400).json({error:"नाम और सही रेट लिखें"});await saveMenuItem(x);s.json(x)});
+app.patch("/api/menu/:id",async(q,s)=>{const current=(await menu()).find(x=>x.id===q.params.id);if(!current)return s.status(404).json({error:"Menu item not found"});const body=q.body||{};const x={...current,...body,id:q.params.id};if(body.price!==undefined)x.price=Number(body.price);if(body.name!==undefined)x.name=String(body.name).trim();if(!x.name||!Number.isFinite(Number(x.price))||Number(x.price)<0)return s.status(400).json({error:"नाम और सही रेट लिखें"});await saveMenuItem(x);s.json(x)});
 app.get("/api/orders",async(q,s)=>s.json(await orders()));
 // Customer App public order intake. The app ID identifies the sender; no private key is exposed in the browser.
 const publicOrderHits = new Map();
@@ -83,6 +86,11 @@ app.post("/api/orders",async(q,s)=>{
  await saveOrder(o);return s.status(201).json({ok:true,orderId:o.id});
 });
 app.post("/api/orders/:id/status",async(q,s)=>{const all=await orders();const o=all.find(x=>x.id===q.params.id);if(!o)return s.status(404).json({error:"Order not found"});o.status=q.body.status;await saveOrder(o);s.json(o)});
+// Legacy Partner App uses PATCH /api/orders/:id for Accept/Reject/Preparing/Ready/Completed.
+async function updateOrderStatus(req,res){const all=await orders();const o=all.find(x=>String(x.id)===String(req.params.id));if(!o)return res.status(404).json({error:"Order not found"});const body=req.body||{};const next=body.status||body.order_status;if(!next)return res.status(400).json({error:"Order status required"});o.status=String(next);await saveOrder(o);res.json(o)}
+app.patch("/api/orders/:id",updateOrderStatus);
+app.patch("/api/orders/:id/status",updateOrderStatus);
+app.put("/api/orders/:id",updateOrderStatus);
 app.get("/api/report",async(q,s)=>{const all=await orders();const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});const todays=all.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"})===today);s.json({count:todays.length,sales:todays.filter(o=>o.status!=="Rejected").reduce((a,o)=>a+Number(o.total||0),0)})});
 // Future customer-app integration endpoint. Keep private server-side configuration; do not expose secret keys in the customer app.
 app.post("/api/incoming-order",async(q,s)=>{const key=process.env.ORDER_INTAKE_KEY;if(!key)return s.status(503).json({error:"Order intake is not configured"});if(q.get("x-order-key")!==key)return s.status(401).json({error:"Unauthorized"});const cafe=await settings();if(!cafe.online)return s.status(409).json({error:"Cafe is offline"});const b=q.body||{};const total=Number(b.total);if(!b.customerName||!Array.isArray(b.items)||!b.items.length||!Number.isFinite(total)||total<0)return s.status(400).json({error:"Customer, items and valid total required"});const o={id:"AC"+Date.now(),customerName:b.customerName,phone:b.phone||"",address:b.address||"",items:b.items,total,paymentMethod:b.paymentMethod||"Not specified",status:"New",createdAt:new Date().toISOString()};await saveOrder(o);s.status(201).json({ok:true,orderId:o.id})});
