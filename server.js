@@ -37,6 +37,8 @@ async function init(){
  await pool.query(`CREATE TABLE IF NOT EXISTS cafe_settings (id INT PRIMARY KEY DEFAULT 1, data JSONB NOT NULL)`);
  await pool.query(`CREATE TABLE IF NOT EXISTS cafe_menu (id TEXT PRIMARY KEY, data JSONB NOT NULL)`);
  await pool.query(`CREATE TABLE IF NOT EXISTS cafe_orders (id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW())`);
+ await pool.query(`CREATE TABLE IF NOT EXISTS cafe_offers (id TEXT PRIMARY KEY, data JSONB NOT NULL)`);
+ await pool.query(`CREATE TABLE IF NOT EXISTS cafe_feedback (id TEXT PRIMARY KEY, data JSONB NOT NULL)`);
  const s=await pool.query("SELECT data FROM cafe_settings WHERE id=1");
  if(!s.rowCount) await pool.query("INSERT INTO cafe_settings(id,data) VALUES(1,$1)",[mem.settings]);
  const m=await pool.query("SELECT count(*)::int n FROM cafe_menu");
@@ -96,6 +98,45 @@ app.put("/api/orders/:id",updateOrderStatus);
 app.get("/api/report",async(q,s)=>{const all=await orders();const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});const todays=all.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"})===today);s.json({count:todays.length,sales:todays.filter(o=>o.status!=="Rejected").reduce((a,o)=>a+Number(o.total||0),0)})});
 // Future customer-app integration endpoint. Keep private server-side configuration; do not expose secret keys in the customer app.
 app.post("/api/incoming-order",async(q,s)=>{const key=process.env.ORDER_INTAKE_KEY;if(!key)return s.status(503).json({error:"Order intake is not configured"});if(q.get("x-order-key")!==key)return s.status(401).json({error:"Unauthorized"});const cafe=await settings();if(!cafe.online)return s.status(409).json({error:"Cafe is offline"});const b=q.body||{};const total=Number(b.total);if(!b.customerName||!Array.isArray(b.items)||!b.items.length||!Number.isFinite(total)||total<0)return s.status(400).json({error:"Customer, items and valid total required"});const o={id:"AC"+Date.now(),customerName:b.customerName,phone:b.phone||"",address:b.address||"",items:b.items,total,paymentMethod:b.paymentMethod||"Not specified",status:"New",createdAt:new Date().toISOString()};await saveOrder(o);s.status(201).json({ok:true,orderId:o.id})});
+
+/* Arjun Cafe management modules: reports, customers, feedback, finance and offers. */
+async function readJsonTable(table, orderBy=""){if(!pool)return [];const r=await pool.query("SELECT data FROM "+table+(orderBy||""));return r.rows.map(x=>x.data)}
+async function writeJsonRow(table,id,data){if(pool)await pool.query("INSERT INTO "+table+"(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=$2",[id,data]);return data}
+async function removeJsonRow(table,id){if(pool)await pool.query("DELETE FROM "+table+" WHERE id=$1",[id])}
+function cafeDate(d){return new Date(d).toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"})}
+function validOrderTotal(list){return list.filter(o=>String(o.status||"").toLowerCase()!=="rejected").reduce((n,o)=>n+Number(o.total||0),0)}
+app.get("/api/reports",async(q,s)=>{
+ const all=await orders(), period=q.query.period==="month"?"month":"day", now=new Date(), today=cafeDate(now), month=today.slice(0,7);
+ const chosen=all.filter(o=>{const d=cafeDate(o.createdAt||o.created_at||Date.now());return period==="month"?d.startsWith(month):d===today});
+ const accepted=chosen.filter(o=>String(o.status||"").toLowerCase()!=="rejected");
+ const dishes={};for(const o of accepted)for(const it of (o.items||[])){const name=String(it.name||it.item||it.title||"Item");const qty=Number(it.qty||it.quantity||1);if(!dishes[name])dishes[name]={name,qty:0,sales:0};dishes[name].qty+=qty;dishes[name].sales+=qty*Number(it.price||0)}
+ s.json({period,date:period==="month"?month:today,orders:chosen.length,completed:chosen.filter(o=>o.status==="Completed").length,rejected:chosen.filter(o=>o.status==="Rejected").length,sales:validOrderTotal(chosen),bestSellers:Object.values(dishes).sort((a,b)=>b.qty-a.qty).slice(0,10)});
+});
+app.get("/api/finance",async(q,s)=>{
+ const all=await orders(),today=cafeDate(new Date()),month=today.slice(0,7),ok=all.filter(o=>String(o.status||"").toLowerCase()!=="rejected");
+ const day=ok.filter(o=>cafeDate(o.createdAt||Date.now())===today),mon=ok.filter(o=>cafeDate(o.createdAt||Date.now()).startsWith(month)),payments={};
+ for(const o of mon){const k=String(o.paymentMethod||"Not specified");payments[k]=(payments[k]||0)+Number(o.total||0)}
+ s.json({today:{orders:day.length,sales:validOrderTotal(day)},month:{orders:mon.length,sales:validOrderTotal(mon)},payments:Object.entries(payments).map(([method,amount])=>({method,amount})).sort((a,b)=>b.amount-a.amount)});
+});
+app.get("/api/customers",async(q,s)=>{
+ const all=await orders(),map=new Map();
+ for(const o of all){const phone=String(o.phone||"").trim(),key=phone||String(o.customerName||o.customer_name||"Unknown");const x=map.get(key)||{name:o.customerName||o.customer_name||"Customer",phone,address:o.address||"",orders:0,spend:0,lastOrder:o.createdAt||""};x.orders++;if(String(o.status||"").toLowerCase()!=="rejected")x.spend+=Number(o.total||0);if(String(o.createdAt||"")>String(x.lastOrder||""))x.lastOrder=o.createdAt;if(!x.address&&o.address)x.address=o.address;map.set(key,x)}
+ s.json([...map.values()].sort((a,b)=>b.orders-a.orders));
+});
+app.get("/api/feedback",async(q,s)=>s.json(await readJsonTable("cafe_feedback"," ORDER BY id DESC")));
+app.post("/api/feedback",async(q,s)=>{
+ const b=q.body||{},rating=Number(b.rating);if(!String(b.customer||"").trim()||!Number.isInteger(rating)||rating<1||rating>5)return s.status(400).json({error:"ग्राहक का नाम और 1 से 5 तक रेटिंग जरूरी है"});
+ const x={id:"FB"+Date.now(),customer:String(b.customer).trim(),phone:String(b.phone||""),rating,message:String(b.message||"").trim(),createdAt:new Date().toISOString()};await writeJsonRow("cafe_feedback",x.id,x);s.status(201).json(x);
+});
+app.get("/api/offers",async(q,s)=>s.json(await readJsonTable("cafe_offers"," ORDER BY id DESC")));
+app.post("/api/offers",async(q,s)=>{
+ const b=q.body||{},name=String(b.name||"").trim(),type=b.type==="fixed"?"fixed":"percent",value=Number(b.value);
+ if(!name||!Number.isFinite(value)||value<=0||(type==="percent"&&value>100))return s.status(400).json({error:"ऑफर का नाम और सही डिस्काउंट लिखें"});
+ const x={id:"OF"+Date.now(),name,description:String(b.description||""),type,value,active:b.active!==false,createdAt:new Date().toISOString()};await writeJsonRow("cafe_offers",x.id,x);s.status(201).json(x);
+});
+app.patch("/api/offers/:id",async(q,s)=>{const all=await readJsonTable("cafe_offers");const x=all.find(o=>o.id===q.params.id);if(!x)return s.status(404).json({error:"Offer not found"});const updated={...x,...q.body,id:x.id};await writeJsonRow("cafe_offers",x.id,updated);s.json(updated)});
+app.delete("/api/offers/:id",async(q,s)=>{await removeJsonRow("cafe_offers",q.params.id);s.json({ok:true})});
+
 app.get("*",(q,s)=>s.sendFile(path.join(__dirname,"public","index.html")));
 const port=process.env.PORT||3000;
 init().then(()=>app.listen(port,"0.0.0.0",()=>console.log("Arjun Cafe Partner running on "+port))).catch(e=>{console.error(e);process.exit(1)});
