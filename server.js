@@ -4,6 +4,14 @@ const { Pool } = require("pg");
 const path = require("path");
 const app = express();
 app.use(express.json({limit:"2mb"}));
+// Allow the installed HTML-to-App build (and the Cloudflare-hosted dashboard) to use this Railway API.
+app.use((req,res,next)=>{
+ res.setHeader("Access-Control-Allow-Origin","*");
+ res.setHeader("Access-Control-Allow-Methods","GET,POST,PUT,DELETE,OPTIONS");
+ res.setHeader("Access-Control-Allow-Headers","Content-Type,X-Public-App-ID");
+ if(req.method==="OPTIONS") return res.sendStatus(204);
+ next();
+});
 app.use(express.static(path.join(__dirname,"public")));
 const pool = process.env.DATABASE_URL ? new Pool({
   connectionString: process.env.DATABASE_URL,
