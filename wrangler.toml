@@ -1,0 +1,5 @@
+name = "delicate-star-0bd8"
+compatibility_date = "2026-12-19"
+
+[assets]
+directory = "./public"
