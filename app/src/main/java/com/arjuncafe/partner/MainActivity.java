@@ -84,16 +84,15 @@ public class MainActivity extends Activity {
                         Toast.makeText(MainActivity.this, "इस Launcher में Home Screen shortcut की अनुमति नहीं है।", Toast.LENGTH_LONG).show();
                         return;
                     }
-                    Intent launchIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(APP_URL));
-                    launchIntent.setPackage(getPackageName());
+                    Intent launchIntent = new Intent(MainActivity.this, MainActivity.class);
                     ShortcutInfo shortcut = new ShortcutInfo.Builder(MainActivity.this, "arjun-cafe-photo-shortcut")
                             .setShortLabel("Arjun Cafe")
                             .setLongLabel("ARJUN CAFE PARTNER")
                             .setIcon(Icon.createWithBitmap(iconBitmap))
                             .setIntent(launchIntent)
                             .build();
-                    shortcutManager.requestPinShortcut(shortcut, null);
-                    Toast.makeText(MainActivity.this, "Home Screen पर shortcut जोड़ने की अनुमति दें।", Toast.LENGTH_LONG).show();
+                    boolean requested = shortcutManager.requestPinShortcut(shortcut, null);
+                    Toast.makeText(MainActivity.this, requested ? "Home Screen पर shortcut जोड़ने की अनुमति दें।" : "फोन ने shortcut request स्वीकार नहीं की।", Toast.LENGTH_LONG).show();
                 } catch (Exception e) {
                     Toast.makeText(MainActivity.this, "फोटो shortcut नहीं बन पाया। दूसरी फोटो चुनें।", Toast.LENGTH_LONG).show();
                 }
