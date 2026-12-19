@@ -63,5 +63,21 @@ async function deleteOffer(id){if(!confirm('यह ऑफर हटाएँ?'))
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('hidden',p.id!==b.dataset.tab));if(b.dataset.tab==='reports')loadReports('day');if(b.dataset.tab==='customers')loadCustomers();if(b.dataset.tab==='feedback')loadFeedback();if(b.dataset.tab==='finance')loadFinance();if(b.dataset.tab==='offers')loadOffers()});
 async function poll(){try{const fresh=await api('/api/orders');const newOnes=fresh.filter(o=>!lastSeen.has(o.id)&&o.status==='New');if(lastSeen.size&&newOnes.length){playOrderRingtone();if('Notification'in window&&Notification.permission==='granted')new Notification('Arjun Cafe: नया ऑर्डर',{body:'आपके पास नया ऑर्डर आया है।'})}fresh.forEach(o=>lastSeen.add(o.id));ordersData=fresh;render()}catch(e){}}
 loadAll().then(()=>{ordersData.forEach(o=>lastSeen.add(o.id))});setInterval(poll,5000);
-if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+if ('serviceWorker' in navigator) {
+  let reloadingForWorker = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloadingForWorker) return;
+    reloadingForWorker = true;
+    window.location.reload();
+  });
+  navigator.serviceWorker.register('/sw.js')
+    .then(registration => {
+      registration.update().catch(() => {});
+      window.addEventListener('focus', () => registration.update().catch(() => {}));
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') registration.update().catch(() => {});
+      });
+    })
+    .catch(error => console.warn('App update check failed:', error));
+}
 </script></body></html>
