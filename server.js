@@ -51,6 +51,18 @@ async function orders(){if(!pool)return mem.orders;const r=await pool.query("SEL
 async function saveMenuItem(x){if(!pool){const i=mem.menu.findIndex(y=>y.id===x.id);if(i<0)mem.menu.push(x);else mem.menu[i]=x;return x;}await pool.query("INSERT INTO cafe_menu(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=$2",[x.id,x]);return x}
 async function deleteMenuItem(id){if(!pool)mem.menu=mem.menu.filter(x=>x.id!==id);else await pool.query("DELETE FROM cafe_menu WHERE id=$1",[id])}
 async function saveOrder(x){if(!pool)mem.orders.unshift(x);else await pool.query("INSERT INTO cafe_orders(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=$2",[x.id,x]);return x}
+function fullDeliveryAddress(b){
+ const keys=["houseNumber","house_number","houseNo","house_no","flat","building","street","streetAddress","street_address","area","locality","mohalla","village","town","city","district","state","pincode","pinCode","postalCode","landmark","nearby","addressLine2","address_line_2","instructions"];
+ const labels={houseNumber:"House",house_number:"House",houseNo:"House",house_no:"House",flat:"Flat",building:"Building",street:"Street",streetAddress:"Street",street_address:"Street",area:"Area",locality:"Locality",mohalla:"Mohalla",village:"Village",town:"Town",city:"City",district:"District",state:"State",pincode:"PIN",pinCode:"PIN",postalCode:"PIN",landmark:"Landmark",nearby:"Nearby",addressLine2:"Address",address_line_2:"Address",instructions:"Delivery note"};
+ const parts=[];
+ const add=v=>{if(v==null)return;if(typeof v==="string"||typeof v==="number"){const x=String(v).trim();if(x&&!parts.some(p=>p.toLowerCase()===x.toLowerCase()))parts.push(x)}};
+ const base=b.address??b.fullAddress??b.full_address??b.deliveryAddress??b.delivery_address??b.customerAddress??b.customer_address??"";
+ if(typeof base==="object"&&base!==null){for(const k of ["line1","line_1","addressLine1","address_line_1","formatted","text"])add(base[k]);for(const k of keys)if(base[k]!=null)add((labels[k]?labels[k]+": ":"")+base[k])}else add(base);
+ const nested=b.addressDetails??b.address_details??b.deliveryAddressDetails??b.delivery_address_details;
+ if(nested&&typeof nested==="object")for(const k of keys)if(nested[k]!=null)add((labels[k]?labels[k]+": ":"")+nested[k]);
+ for(const k of keys)if(b[k]!=null)add((labels[k]?labels[k]+": ":"")+b[k]);
+ return parts.join(", ");
+}
 app.get("/api/health",(q,s)=>s.json({ok:true,storage:pool?"postgres":"temporary-memory"}));
 app.get("/api/settings",async(q,s)=>s.json(await settings()));
 app.put("/api/settings",async(q,s)=>s.json(await saveSettings({...await settings(),...q.body})));
@@ -84,7 +96,7 @@ app.post("/api/orders",async(q,s)=>{
  const total=Number(b.total);
  if(!customerName||!items.length||!Number.isFinite(total)||total<0)return s.status(400).json({error:"Customer name, items and valid total required"});
  const id=String(b.orderId||b.order_id||("AC"+Date.now()));
- const o={id,customerName,phone:String(b.phone||b.mobile||""),address:String(b.address||""),items:items.map(i=>({name:String(i.name||i.item||i.title||"Item"),qty:Number(i.qty||i.quantity||1),price:Number(i.price||0)})),total,paymentMethod:String(b.paymentMethod||b.payment_method||"Not specified"),status:"New",createdAt:b.createdAt||new Date().toISOString()};
+ const o={id,customerName,phone:String(b.phone||b.mobile||""),address:fullDeliveryAddress(b),items:items.map(i=>({name:String(i.name||i.item||i.title||"Item"),qty:Number(i.qty||i.quantity||1),price:Number(i.price||0)})),total,paymentMethod:String(b.paymentMethod||b.payment_method||"Not specified"),status:"New",createdAt:b.createdAt||new Date().toISOString()};
  await saveOrder(o);return s.status(201).json({ok:true,orderId:o.id});
 });
 app.post("/api/orders/:id/status",updateOrderStatus);
@@ -97,7 +109,7 @@ app.put("/api/orders/:id",updateOrderStatus);
  app.put("/api/orders/:id/status",updateOrderStatus);
 app.get("/api/report",async(q,s)=>{const all=await orders();const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});const todays=all.filter(o=>new Date(o.createdAt).toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"})===today);s.json({count:todays.length,sales:todays.filter(o=>o.status!=="Rejected").reduce((a,o)=>a+Number(o.total||0),0)})});
 // Future customer-app integration endpoint. Keep private server-side configuration; do not expose secret keys in the customer app.
-app.post("/api/incoming-order",async(q,s)=>{const key=process.env.ORDER_INTAKE_KEY;if(!key)return s.status(503).json({error:"Order intake is not configured"});if(q.get("x-order-key")!==key)return s.status(401).json({error:"Unauthorized"});const cafe=await settings();if(!cafe.online)return s.status(409).json({error:"Cafe is offline"});const b=q.body||{};const total=Number(b.total);if(!b.customerName||!Array.isArray(b.items)||!b.items.length||!Number.isFinite(total)||total<0)return s.status(400).json({error:"Customer, items and valid total required"});const o={id:"AC"+Date.now(),customerName:b.customerName,phone:b.phone||"",address:b.address||"",items:b.items,total,paymentMethod:b.paymentMethod||"Not specified",status:"New",createdAt:new Date().toISOString()};await saveOrder(o);s.status(201).json({ok:true,orderId:o.id})});
+app.post("/api/incoming-order",async(q,s)=>{const key=process.env.ORDER_INTAKE_KEY;if(!key)return s.status(503).json({error:"Order intake is not configured"});if(q.get("x-order-key")!==key)return s.status(401).json({error:"Unauthorized"});const cafe=await settings();if(!cafe.online)return s.status(409).json({error:"Cafe is offline"});const b=q.body||{};const total=Number(b.total);if(!b.customerName||!Array.isArray(b.items)||!b.items.length||!Number.isFinite(total)||total<0)return s.status(400).json({error:"Customer, items and valid total required"});const o={id:"AC"+Date.now(),customerName:b.customerName,phone:b.phone||"",address:fullDeliveryAddress(b),items:b.items,total,paymentMethod:b.paymentMethod||"Not specified",status:"New",createdAt:new Date().toISOString()};await saveOrder(o);s.status(201).json({ok:true,orderId:o.id})});
 
 /* Arjun Cafe management modules: reports, customers, feedback, finance and offers. */
 async function readJsonTable(table, orderBy=""){if(!pool)return [];const r=await pool.query("SELECT data FROM "+table+(orderBy||""));return r.rows.map(x=>x.data)}
