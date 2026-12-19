@@ -18,7 +18,7 @@ app.use((req,res,next)=>{
  if(req.method==="GET"&&(req.path==="/"||req.path==="/index.html")){
   return fs.readFile(path.join(__dirname,"public","index.html"),"utf8",(err,html)=>{
    if(err)return next(err);
-   const enhancement = String.raw\`<script>
+   const enhancement = String.raw`<script>
    (()=>{
     const formatTime=v=>{if(!v)return "समय उपलब्ध नहीं";const d=new Date(v);return Number.isNaN(d.getTime())?"समय उपलब्ध नहीं":d.toLocaleString("hi-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:true});};
     const decorate=()=>{
@@ -38,7 +38,7 @@ app.use((req,res,next)=>{
     };
     new MutationObserver(decorate).observe(document.body,{childList:true,subtree:true});setInterval(decorate,1000);document.addEventListener("DOMContentLoaded",decorate);
    })();
-   </script>\`;
+   </script>`;
    res.type("html").send(html.replace("</body>",enhancement+"</body>"));
   });
  }
