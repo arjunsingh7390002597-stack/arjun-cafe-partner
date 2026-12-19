@@ -2,6 +2,7 @@
 const express = require("express");
 const { Pool } = require("pg");
 const path = require("path");
+const fs = require("fs");
 const app = express();
 app.use(express.json({limit:"2mb"}));
 // Allow the installed HTML-to-App build (and the Cloudflare-hosted dashboard) to use this Railway API.
@@ -10,6 +11,37 @@ app.use((req,res,next)=>{
  res.setHeader("Access-Control-Allow-Methods","GET,POST,PUT,PATCH,DELETE,OPTIONS");
  res.setHeader("Access-Control-Allow-Headers","Content-Type,X-Public-App-ID");
  if(req.method==="OPTIONS") return res.sendStatus(204);
+ next();
+});
+// Serve the existing Partner UI with order time/countdown enhancement, without changing its design.
+app.use((req,res,next)=>{
+ if(req.method==="GET"&&(req.path==="/"||req.path==="/index.html")){
+  return fs.readFile(path.join(__dirname,"public","index.html"),"utf8",(err,html)=>{
+   if(err)return next(err);
+   const enhancement = String.raw\`<script>
+   (()=>{
+    const formatTime=v=>{if(!v)return "समय उपलब्ध नहीं";const d=new Date(v);return Number.isNaN(d.getTime())?"समय उपलब्ध नहीं":d.toLocaleString("hi-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:true});};
+    const decorate=()=>{
+     if(typeof ordersData==="undefined")return;
+     document.querySelectorAll("#orderList article.card,#historyList article.card").forEach(card=>{
+      const t=card.querySelector(".order-title");if(!t)return;
+      const id=t.textContent.replace(/^#/,"").trim();const o=ordersData.find(x=>String(x.id)===id);if(!o)return;
+      let meta=card.querySelector(".arjun-order-meta");if(!meta){meta=document.createElement("div");meta.className="arjun-order-meta muted";meta.style.cssText="margin:8px 0;padding:9px;border:1px solid #574622;border-radius:9px;line-height:1.6";t.closest(".row").insertAdjacentElement("afterend",meta);}
+      let html="🕒 ऑर्डर आया: "+formatTime(o.createdAt||o.created_at);
+      if(["Accepted","Preparing","Ready"].includes(o.status)){
+       const start=o.acceptedAt||o.accepted_at||o.createdAt||o.created_at;const end=new Date(start).getTime()+30*60*1000;const left=end-Date.now();
+       const remain=left>0?Math.floor(left/60000)+" मिनट "+Math.floor(left%60000/1000)+" सेकंड":"समय पूरा";
+       html+="<br>⏱️ 30 मिनट का समय: "+remain;
+      }
+      meta.innerHTML=html;
+     });
+    };
+    new MutationObserver(decorate).observe(document.body,{childList:true,subtree:true});setInterval(decorate,1000);document.addEventListener("DOMContentLoaded",decorate);
+   })();
+   </script>\`;
+   res.type("html").send(html.replace("</body>",enhancement+"</body>"));
+  });
+ }
  next();
 });
 app.use(express.static(path.join(__dirname,"public")));
@@ -101,7 +133,7 @@ app.post("/api/orders",async(q,s)=>{
 });
 app.post("/api/orders/:id/status",updateOrderStatus);
 // Legacy Partner App uses PATCH /api/orders/:id for Accept/Reject/Preparing/Ready/Completed.
-async function updateOrderStatus(req,res){const all=await orders();const o=all.find(x=>String(x.id)===String(req.params.id));if(!o)return res.status(404).json({error:"Order not found"});const body=req.body||{};let next=body.status||body.order_status;if(!next)return res.status(400).json({error:"Order status required"});next=String(next).trim();const aliases={accept:"Accepted",accepted:"Accepted",reject:"Rejected",rejected:"Rejected",preparing:"Preparing",prepare:"Preparing",ready:"Ready",complete:"Completed",completed:"Completed",new:"New"};next=aliases[next.toLowerCase()]||next;if(!["New","Accepted","Rejected","Preparing","Ready","Completed"].includes(next))return res.status(400).json({error:"Invalid order status: "+next});o.status=next;await saveOrder(o);res.json({ok:true,order:o})}
+async function updateOrderStatus(req,res){const all=await orders();const o=all.find(x=>String(x.id)===String(req.params.id));if(!o)return res.status(404).json({error:"Order not found"});const body=req.body||{};let next=body.status||body.order_status;if(!next)return res.status(400).json({error:"Order status required"});next=String(next).trim();const aliases={accept:"Accepted",accepted:"Accepted",reject:"Rejected",rejected:"Rejected",preparing:"Preparing",prepare:"Preparing",ready:"Ready",complete:"Completed",completed:"Completed",new:"New"};next=aliases[next.toLowerCase()]||next;if(!["New","Accepted","Rejected","Preparing","Ready","Completed"].includes(next))return res.status(400).json({error:"Invalid order status: "+next});if(next==="Accepted"&&!o.acceptedAt)o.acceptedAt=new Date().toISOString();o.status=next;await saveOrder(o);res.json({ok:true,order:o})}
 app.patch("/api/orders/:id",updateOrderStatus);
 app.patch("/api/orders/:id/status",updateOrderStatus);
 app.put("/api/orders/:id",updateOrderStatus);
