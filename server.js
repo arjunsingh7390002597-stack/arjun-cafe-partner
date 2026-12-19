@@ -2,7 +2,6 @@
 const express = require("express");
 const { Pool } = require("pg");
 const path = require("path");
-const fs = require("fs");
 const app = express();
 app.use(express.json({limit:"2mb"}));
 // Allow the installed HTML-to-App build (and the Cloudflare-hosted dashboard) to use this Railway API.
@@ -11,37 +10,6 @@ app.use((req,res,next)=>{
  res.setHeader("Access-Control-Allow-Methods","GET,POST,PUT,PATCH,DELETE,OPTIONS");
  res.setHeader("Access-Control-Allow-Headers","Content-Type,X-Public-App-ID");
  if(req.method==="OPTIONS") return res.sendStatus(204);
- next();
-});
-// Serve the existing Partner UI with order time/countdown enhancement, without changing its design.
-app.use((req,res,next)=>{
- if(req.method==="GET"&&(req.path==="/"||req.path==="/index.html")){
-  return fs.readFile(path.join(__dirname,"public","index.html"),"utf8",(err,html)=>{
-   if(err)return next(err);
-   const enhancement = String.raw`<script>
-   (()=>{
-    const formatTime=v=>{if(!v)return "समय उपलब्ध नहीं";const d=new Date(v);return Number.isNaN(d.getTime())?"समय उपलब्ध नहीं":d.toLocaleString("hi-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:true});};
-    const decorate=()=>{
-     if(typeof ordersData==="undefined")return;
-     document.querySelectorAll("#orderList article.card,#historyList article.card").forEach(card=>{
-      const t=card.querySelector(".order-title");if(!t)return;
-      const id=t.textContent.replace(/^#/,"").trim();const o=ordersData.find(x=>String(x.id)===id);if(!o)return;
-      let meta=card.querySelector(".arjun-order-meta");if(!meta){meta=document.createElement("div");meta.className="arjun-order-meta muted";meta.style.cssText="margin:8px 0;padding:9px;border:1px solid #574622;border-radius:9px;line-height:1.6";t.closest(".row").insertAdjacentElement("afterend",meta);}
-      let html="🕒 ऑर्डर आया: "+formatTime(o.createdAt||o.created_at);
-      if(["Accepted","Preparing","Ready"].includes(o.status)){
-       const start=o.acceptedAt||o.accepted_at||o.createdAt||o.created_at;const end=new Date(start).getTime()+30*60*1000;const left=end-Date.now();
-       const remain=left>0?Math.floor(left/60000)+" मिनट "+Math.floor(left%60000/1000)+" सेकंड":"समय पूरा";
-       html+="<br>⏱️ 30 मिनट का समय: "+remain;
-      }
-      meta.innerHTML=html;
-     });
-    };
-    new MutationObserver(decorate).observe(document.body,{childList:true,subtree:true});setInterval(decorate,1000);document.addEventListener("DOMContentLoaded",decorate);
-   })();
-   </script>`;
-   res.type("html").send(html.replace("</body>",enhancement+"</body>"));
-  });
- }
  next();
 });
 app.use(express.static(path.join(__dirname,"public")));
@@ -113,6 +81,16 @@ app.delete("/api/menu/:id",async(q,s)=>{await deleteMenuItem(q.params.id);s.json
 app.put("/api/menu/:id",async(q,s)=>{const x={...q.body,id:q.params.id,name:String(q.body.name||"").trim(),price:Number(q.body.price),available:q.body.available!==false};if(!x.name||!Number.isFinite(x.price)||x.price<0)return s.status(400).json({error:"नाम और सही रेट लिखें"});await saveMenuItem(x);s.json(x)});
 app.patch("/api/menu/:id",async(q,s)=>{const current=(await menu()).find(x=>x.id===q.params.id);if(!current)return s.status(404).json({error:"Menu item not found"});const body=q.body||{};const x={...current,...body,id:q.params.id};if(body.price!==undefined)x.price=Number(body.price);if(body.name!==undefined)x.name=String(body.name).trim();if(!x.name||!Number.isFinite(Number(x.price))||Number(x.price)<0)return s.status(400).json({error:"नाम और सही रेट लिखें"});await saveMenuItem(x);s.json(x)});
 app.get("/api/orders",async(q,s)=>s.json(await orders()));
+app.delete("/api/orders/history",async(q,s)=>{
+ if(!pool)mem.orders=mem.orders.filter(o=>!["Completed","Rejected"].includes(String(o.status||"")));
+ else await pool.query("DELETE FROM cafe_orders WHERE data->>$1 = ANY($2)",["status",["Completed","Rejected"]]);
+ s.json({ok:true});
+});
+app.delete("/api/orders/:id",async(q,s)=>{
+ if(!pool)mem.orders=mem.orders.filter(o=>String(o.id)!==String(q.params.id));
+ else await pool.query("DELETE FROM cafe_orders WHERE id=$1",[q.params.id]);
+ s.json({ok:true});
+});
 // Customer App public order intake. The app ID identifies the sender; no private key is exposed in the browser.
 const publicOrderHits = new Map();
 app.options("/api/orders",(q,s)=>s.set({"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type, X-Public-App-ID"}).sendStatus(204));
@@ -123,12 +101,12 @@ app.post("/api/orders",async(q,s)=>{
  if(recent.length>=10)return s.status(429).json({error:"कृपया थोड़ी देर बाद दोबारा कोशिश करें"});
  recent.push(now);publicOrderHits.set(ip,recent);
  const cafe=await settings();if(!cafe.online)return s.status(409).json({error:"Cafe is offline"});
- const b=q.body||{}, customerName=String(b.customerName||b.customer_name||b.name||"").trim();
+ const b=q.body||{}, customer=(b.customer&&typeof b.customer==="object")?b.customer:{}, customerName=String(b.customerName||b.customer_name||b.name||(typeof b.customer==="string"?b.customer:"")||customer.name||customer.fullName||customer.full_name||(b.customerDetails&&b.customerDetails.name)||(b.customer_details&&b.customer_details.name)||"").trim();
  const items=Array.isArray(b.items)?b.items:[];
  const total=Number(b.total);
  if(!customerName||!items.length||!Number.isFinite(total)||total<0)return s.status(400).json({error:"Customer name, items and valid total required"});
  const id=String(b.orderId||b.order_id||("AC"+Date.now()));
- const o={id,customerName,phone:String(b.phone||b.mobile||""),address:fullDeliveryAddress(b),items:items.map(i=>({name:String(i.name||i.item||i.title||"Item"),qty:Number(i.qty||i.quantity||1),price:Number(i.price||0)})),total,paymentMethod:String(b.paymentMethod||b.payment_method||"Not specified"),status:"New",createdAt:b.createdAt||new Date().toISOString()};
+ const o={id,customerName,phone:String(b.phone||b.mobile||customer.phone||customer.mobile||""),address:fullDeliveryAddress(b),items:items.map(i=>({name:String(i.name||i.item||i.title||"Item"),qty:Number(i.qty||i.quantity||1),price:Number(i.price||0)})),total,paymentMethod:String(b.paymentMethod||b.payment_method||"Not specified"),status:"New",createdAt:new Date().toISOString()};
  await saveOrder(o);return s.status(201).json({ok:true,orderId:o.id});
 });
 app.post("/api/orders/:id/status",updateOrderStatus);
