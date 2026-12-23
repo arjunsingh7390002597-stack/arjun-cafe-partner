@@ -5,6 +5,7 @@ on:
     branches: [partner-app-ready]
     paths:
       - 'app/**'
+      - 'public/**'
       - 'build.gradle'
       - 'settings.gradle'
       - '.github/workflows/build-partner-apk.yml'
@@ -31,6 +32,25 @@ jobs:
           gradle-version: '8.9'
       - name: Build APK
         run: gradle --no-daemon assembleDebug
+      - name: Prepare HTML-to-App ZIP
+        run: |
+          mkdir -p html-to-app/Arjun-Cafe-Partner
+          cp public/index.html html-to-app/Arjun-Cafe-Partner/index.html
+          cat > html-to-app/Arjun-Cafe-Partner/README.txt <<'EOF'
+          ARJUN CAFE PARTNER - HTML TO APP SOURCE
+          Open index.html in your HTML-to-App builder and package it as an Android app.
+          The ringtone section includes phone audio file selection, preview, save, and reset controls.
+          Supported audio types include MP3, WAV, M4A, AAC, OGG, OPUS and AMR.
+          Selected ringtone is saved locally on the device using IndexedDB.
+          Keep WebView file chooser and JavaScript enabled in the HTML-to-App builder.
+          EOF
+          cd html-to-app && zip -r ../Arjun-Cafe-Partner-HTML2App.zip Arjun-Cafe-Partner
+      - name: Upload HTML-to-App ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arjun-Cafe-Partner-HTML2App
+          path: Arjun-Cafe-Partner-HTML2App.zip
+          retention-days: 30
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
