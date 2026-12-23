@@ -35,10 +35,11 @@ jobs:
       - name: Prepare HTML-to-App ZIP
         run: |
           mkdir -p html-to-app/Arjun-Cafe-Partner
-          cp public/index.html html-to-app/Arjun-Cafe-Partner/index.html
+          cp -R public/. html-to-app/Arjun-Cafe-Partner/
           cat > html-to-app/Arjun-Cafe-Partner/README.txt <<'EOF'
-          ARJUN CAFE PARTNER - HTML TO APP SOURCE
-          Open index.html in your HTML-to-App builder and package it as an Android app.
+          ARJUN CAFE PARTNER - COMPLETE HTML TO APP SOURCE
+          This ZIP contains the complete public app folder, including all existing Partner App screens, assets, manifest and icons.
+          Open index.html in your HTML-to-App builder and package the complete folder as an Android app.
           The ringtone section includes phone audio file selection, preview, save, and reset controls.
           Supported audio types include MP3, WAV, M4A, AAC, OGG, OPUS and AMR.
           Selected ringtone is saved locally on the device using IndexedDB.
