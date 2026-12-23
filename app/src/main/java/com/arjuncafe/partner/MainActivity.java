@@ -27,7 +27,7 @@ import android.content.pm.ShortcutManager;
 import android.graphics.drawable.Icon;
 
 public class MainActivity extends Activity {
-    private static final String APP_URL = "https://delicate-star-0bd8.arjunsingh7390002597.workers.dev/";
+    private static final String APP_URL = "https://square-dream-cf3e.arjunsingh7390002597.workers.dev/";
     private WebView webView;
 
     @Override public void onCreate(Bundle savedInstanceState) {
