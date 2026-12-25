@@ -1,15 +1,14 @@
-const CACHE = 'arjun-partner-v2';
+const CACHE = 'arjun-partner-v3';
 const APP_SHELL = ['/', '/manifest.json'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE)
       .then(cache => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
   );
 });
 
-self.addEventListener('activate', event => {
+self.addEventListener('message', event => {\n  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();\n});\n\nself.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
       .then(keys => Promise.all(keys.filter(key => key.startsWith('arjun-partner-') && key !== CACHE).map(key => caches.delete(key))))
